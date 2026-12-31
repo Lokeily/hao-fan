@@ -24,7 +24,7 @@
 
 ## 为什么选择好翻
 
-与云端聚合翻译服务不同，好翻**直连你自己配置的翻译服务商**——请求不经过任何中转服务器，API Key 只保存在本机浏览器，不向第三方上传浏览内容。
+与云端聚合翻译服务不同，好翻**直连你自己配置的翻译服务商**——翻译请求不经过好翻运营方的中转服务器，API Key 保存在本机浏览器；待译内容发送给配置的服务商，启用自动悬停词典预览时另有免 Key 词典查询（见隐私与安全）。
 
 - **无中心** — 谁给你翻译，由你决定：10 家国内外大模型 + Ollama 本地 + 任意 OpenAI 兼容接口 + 4 家传统机翻（其中 3 家免 Key）
 - **无遥测** — 不采集使用行为，无广告追踪，无使用额度
@@ -149,7 +149,7 @@ npm run build:firefox # Firefox MV2 → .output/firefox-mv2
 | AI（12 家） | DeepSeek · OpenAI · Google Gemini · OpenRouter · 智谱 GLM · 腾讯混元 · 通义千问 · Kimi · 百川智能 · 豆包 · Ollama（本地）· 任意 OpenAI 兼容自定义接口 |
 | 传统机翻 | MyMemory（免 Key）· Apertium（免 Key，欧洲语对）· DeepL · Microsoft 翻译 |
 
-> MyMemory / Apertium 为免 Key 公共通道，无服务等级保证；正式使用建议配置带 Key 的服务。Ollama 本地模型数据不出本机。
+> MyMemory / Apertium 为免 Key 公共通道，无服务等级保证；正式使用建议配置带 Key 的服务。使用本地 Ollama 且不配置远程备用服务商时，普通翻译请求保留在本机；如需避免相关外部词典查询，应关闭悬停翻译（详见下文）。
 
 </details>
 
@@ -157,11 +157,12 @@ npm run build:firefox # Firefox MV2 → .output/firefox-mv2
 
 完整说明见 [PRIVACY.md](./PRIVACY.md) 与 [SECURITY.md](./SECURITY.md)。
 
-- API Key 仅存本地浏览器（`storage.local`），按服务商隔离，仅经 `Authorization` 头直发所选服务商
+- API Key 仅存本地浏览器（`storage.local`），按服务商隔离，通过相应服务商的认证请求头直发（例如 `Authorization` 或 Microsoft 的 `Ocp-Apim-Subscription-Key`）
 - 待译文本以「数据而非指令」边界包裹，双层防护 Prompt Injection
 - 全仓零 `innerHTML`：译文一律 `textContent` + Shadow DOM 注入，无 XSS 注入面
 - 权限四项，均有明确用例：`storage`（配置与缓存）、`activeTab`（当前页翻译）、`contextMenus`（右键菜单）、`scripting`（注入内容脚本）
-- 另需 `<all_urls>` 主机权限：这是「任意网页可翻译」的前提——内容脚本要能在你访问的页面上取文本、插译文。**好翻不因此获得"上传你的数据"的能力**：取到的文本只发往你自己配置的服务商，除翻译外不外发、不落库、不做统计
+- 另需 `<all_urls>` 主机权限：这是「任意网页可翻译」的前提——内容脚本要能在你访问的页面上取文本、插译文。权限本身允许访问网页与网络；代码仅按功能需求发送待译文本或图片，不经过好翻运营方。翻译与词典请求的具体去向如下。
+- **词典查询例外**：整页自动模式（或站点显式启用自动模式）同时开启悬停翻译时，未命中会话缓存且符合英文词条条件的悬停文本（最多 4 词、40 字符）可能额外通过 HTTPS 查询公共 Free Dictionary API（`api.dictionaryapi.dev`），不附加翻译 API Key。该查询不视当前翻译引擎而异，使用本地 Ollama 也可能触发；如需避免该请求，请使用手动模式且关闭站点自动翻译，或直接关闭悬停翻译。
 - 无遥测、无广告追踪；缓存 30 天 LRU 2000 条上限，可在设置中清空或关闭
 
 ## 🧪 开发与质量保障
