@@ -13,7 +13,7 @@
 ![Chrome MV3](https://img.shields.io/badge/Chrome-MV3-4285F4?logo=googlechrome&logoColor=white)
 ![Firefox MV2](https://img.shields.io/badge/Firefox-MV2-FF7139?logo=firefoxbrowser&logoColor=white)
 ![Edge](https://img.shields.io/badge/Edge-compatible-0078D7?logo=microsoftedge&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-91%20unit%20%2B%2079%20e2e-brightgreen)
+![Tests](https://img.shields.io/badge/tests-94%20unit%20%2B%2079%20e2e-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 [功能特性](#-功能特性) · [快速开始](#-快速开始) · [安装](#-安装) · [配置参考](#-配置参考) · [隐私与安全](#-隐私与安全) · [参与贡献](#-参与贡献)
@@ -176,7 +176,7 @@ npm run test:all       # 一键执行全部门禁
 | --- | --- |
 | `check:version` | 版本一致性（package / lock / README / changelog） |
 | `lint` + `typecheck` | ESLint 0 警告 · TypeScript 严格模式 0 错误 |
-| `test` | 91 项单元测试（协议 / 缓存 / 术语 / 流式 / 恢复 / 注入防护 / 备份 / 历史 / 用量） |
+| `test` | 94 项单元测试（协议 / 缓存 / 术语 / 流式 / 恢复 / 注入防护 / 备份 / 历史 / 用量） |
 | `build` × 2 | Chrome MV3 与 Firefox MV2 双平台构建 |
 | `test:browser` | 79 项 Playwright 浏览器回归（布局 / 竞态 / 同步 / 主题 / 性能基准 2001 段） |
 | `release` | 发版一键门禁：上述全部 + 双平台打包（`npm run release`，详见 [RELEASE.md](./RELEASE.md)） |

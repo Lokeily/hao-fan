@@ -153,6 +153,60 @@ export async function readBodyWithTimeout<T>(p: Promise<T>, ms: number): Promise
   }
 }
 
+// 非流式请求在拿到响应头后仍可能停在 body 读取，fetchWithTimeout
+// 已解除原计时器与外部 signal 的监听。这里显式取消响应流，使超时、
+// 用户取消和错误内容截断都能终止下载，而非只让 Promise 提前返回。
+async function readResponseText(
+  response: Response,
+  timeout: number,
+  signal?: AbortSignal,
+  maxBytes = Number.POSITIVE_INFINITY,
+): Promise<string> {
+  if (signal?.aborted) {
+    void response.body?.cancel(signal.reason).catch(() => {});
+    signal.throwIfAborted();
+  }
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let stopped = false;
+  let stopReason: unknown;
+  const stop = (reason: unknown) => {
+    if (stopped) return;
+    stopped = true;
+    stopReason = reason;
+    // cancel 会解除等待中的 read；不等待底层服务的取消 Promise，
+    // 防止异常数据源反过来拖住错误或取消响应。
+    void reader.cancel(reason).catch(() => {});
+  };
+  const onAbort = () => stop(signal?.reason);
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => stop(new RequestTimeoutError(timeout)), timeout);
+  let text = '';
+  let received = 0;
+  let complete = false;
+  try {
+    while (received < maxBytes) {
+      const { value, done } = await reader.read();
+      if (stopped) throw stopReason;
+      if (done) {
+        complete = true;
+        break;
+      }
+      const chunk = value.subarray(0, maxBytes - received);
+      received += chunk.byteLength;
+      text += decoder.decode(chunk, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+    if (!complete && !stopped) void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export interface PostJsonOpts {
   timeout?: number; // 单次超时（毫秒）
   retries?: number; // 5xx / 网络错误的重试次数
@@ -185,14 +239,17 @@ export async function postJson(
         timeout,
       );
       if (!res.ok) {
-        const detail = await res.text().catch(() => '');
+        // 错误体只用于提示，最多读 4 KiB；即使服务商错误体停滞，
+        // 也能按已知 HTTP 状态判断是否重试，不让一次 401 无限挂住。
+        const detail = await readResponseText(res, timeout, opts.signal, 4096).catch(() => '');
+        opts.signal?.throwIfAborted();
         throw new HttpRequestError(
           res.status,
           detail,
           retryAfterMs(res.headers.get('retry-after')),
         );
       }
-      const data = await readBodyWithTimeout(res.json(), timeout);
+      const data = JSON.parse(await readResponseText(res, timeout, opts.signal));
       if (data?.error) {
         throw new Error(`请求失败：${data.error?.message || JSON.stringify(data.error)}`);
       }
