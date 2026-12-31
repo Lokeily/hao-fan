@@ -455,6 +455,75 @@ test('forwards external cancellation and does not retry a cancelled request', as
   }
 });
 
+test('bounds stalled HTTP error bodies and keeps the known non-retryable status', { timeout: 1000 }, async () => {
+  const originalFetch = globalThis.fetch;
+  let attempts = 0;
+  let cancelled = false;
+  globalThis.fetch = async () => {
+    attempts++;
+    return new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    }), { status: 401 });
+  };
+  try {
+    await assert.rejects(
+      postJson('https://example.test', {}, '{}', { timeout: 10, retries: 2 }),
+      /401/,
+    );
+    assert.equal(attempts, 1);
+    assert.equal(cancelled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cancels a stalled successful response body after headers without waiting for timeout', { timeout: 1000 }, async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  let attempts = 0;
+  let cancelled = false;
+  let reading;
+  const readingStarted = new Promise(resolve => { reading = resolve; });
+  globalThis.fetch = async () => {
+    attempts++;
+    return new Response(new ReadableStream({
+      pull() { reading(); },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 }));
+  };
+  try {
+    const request = postJson('https://example.test', {}, '{}', {
+      timeout: 20000,
+      retries: 2,
+      signal: controller.signal,
+    });
+    await readingStarted;
+    controller.abort(new Error('body cancelled'));
+    await assert.rejects(request, /body cancelled/);
+    assert.equal(attempts, 1);
+    assert.equal(cancelled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('cancels timed-out JSON bodies and reports the typed timeout', { timeout: 1000 }, async () => {
+  const originalFetch = globalThis.fetch;
+  let cancelled = false;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    cancel() { cancelled = true; },
+  }));
+  try {
+    await assert.rejects(
+      postJson('https://example.test', {}, '{}', { timeout: 10, retries: 0 }),
+      RequestTimeoutError,
+    );
+    assert.equal(cancelled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('shows one notice per user operation and only retries transient failures', () => {
   const gate = new NoticeCycleGate(2);
   assert.equal(gate.shouldShow('page-a'), true);

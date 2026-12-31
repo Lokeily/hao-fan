@@ -2,7 +2,8 @@
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
     "types": [
-      "wxt/browser"
+      "wxt/browser",
+      "node"
     ],
     "strict": true,
     "verbatimModuleSyntax": false,

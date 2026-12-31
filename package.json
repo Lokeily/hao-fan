@@ -12,7 +12,7 @@
     "test:unit": "node --experimental-strip-types --test tests/core.test.mjs tests/translator-network.test.mjs tests/settings-backup.test.mjs tests/history-store.test.mjs tests/lang-detection.test.mjs tests/usage.test.mjs",
     "test:browser": "playwright test",
     "check:version": "node scripts/check-version.mjs",
-    "test:all": "npm run check:version && npm run lint && npm run test && npm run typecheck && npm run build && npm run test:browser",
+    "test:all": "npm run check:version && npm run lint && npm run test && npm run typecheck && npm run build && npm run build:firefox && npm run test:browser",
     "release": "npm run check:version && npm run lint && npm run test:unit && npm run typecheck && node scripts/preclean.mjs && npm run build && npm run build:firefox && node scripts/preclean.mjs && npm run zip && npm run zip:firefox && npm run test:browser",
     "typecheck": "tsc --noEmit",
     "zip": "wxt zip",
@@ -25,6 +25,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.62.0",
+    "@types/node": "22.20.8",
     "eslint": "^10.8.1",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.11.0",
