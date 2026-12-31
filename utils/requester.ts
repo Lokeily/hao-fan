@@ -156,7 +156,7 @@ export async function readBodyWithTimeout<T>(p: Promise<T>, ms: number): Promise
 // 非流式请求在拿到响应头后仍可能停在 body 读取，fetchWithTimeout
 // 已解除原计时器与外部 signal 的监听。这里显式取消响应流，使超时、
 // 用户取消和错误内容截断都能终止下载，而非只让 Promise 提前返回。
-async function readResponseText(
+export async function readResponseText(
   response: Response,
   timeout: number,
   signal?: AbortSignal,

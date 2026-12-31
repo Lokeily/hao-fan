@@ -15,6 +15,7 @@ import {
 import { planTextChunks, takeFirstTextChunk } from '../utils/chunking.ts';
 import {
   configItem,
+  dictionaryLookupConsentItem,
   disabledSitesItem,
   autoSitesItem,
   alwaysSitesItem,
@@ -143,6 +144,17 @@ export default defineContentScript({
   let currentTargetLang = '中文';
   let currentTtsVoice = '';
     let hoverTranslateEnabled = true;
+    let dictionaryLookupAbort: AbortController | null = null;
+    let dictionaryWatchReady = false;
+    // 关闭授权立刻中止在途查询；没有存储监听能力时不开始外部词典查询。
+    try {
+      dictionaryLookupConsentItem.watch((consent) => {
+        if (consent !== true) dictionaryLookupAbort?.abort();
+      });
+      dictionaryWatchReady = true;
+    } catch {
+      /* 监听不可用，保持默认关闭 */
+    }
     let inputTranslateEnabled = true;
     // 流式开关（设置页「边生成边显示」）：关掉后单条交互直接走普通请求，不再开长连接。
     let streamingEnabled = true;
@@ -222,6 +234,7 @@ export default defineContentScript({
         if (v && typeof v.provider === 'string') currentProvider = v.provider;
         if (v && (v.translateMode === 'auto' || v.translateMode === 'manual')) currentTranslateMode = v.translateMode;
         hoverTranslateEnabled = v ? v.hoverTranslate !== false : true;
+        if (!hoverTranslateEnabled || !effectiveAutoMode()) dictionaryLookupAbort?.abort();
         inputTranslateEnabled = v ? v.inputTranslate !== false : true;
         streamingEnabled = v ? v.streaming !== false : true;
         // 0.2.2 排版自定义与对照模式：配置变化时同步本地状态，
@@ -2367,6 +2380,7 @@ export default defineContentScript({
       siteDisabled = disabled;
       if (!changed) return;
       if (disabled) {
+        dictionaryLookupAbort?.abort();
         clearTranslations();
         busy = false;
         setToolbarLoading(false);
@@ -3276,6 +3290,8 @@ export default defineContentScript({
     let hoverRequestId = 0;
 
     function hideHoverBubble() {
+      dictionaryLookupAbort?.abort();
+      dictionaryLookupAbort = null;
       stopSpeaking();
       if (hoverPinned) return;
       if (hoverTimer) {
@@ -3346,15 +3362,26 @@ export default defineContentScript({
         hoverBubble.setTranslation(cached);
         return;
       }
-      // B1 词典预览卡：悬停文本像英文单词/短语时，并发向词典 API 查释义
-      //（免 Key、12s 超时、失败静默回退普通翻译，不阻塞译文）。
-      if (looksLikeDictionaryQuery(text)) {
-        void lookupDictionary(text)
-          .then((entry) => {
-            if (!hoverBubble || hoverEl !== el || !entry) return;
+      // 外部词典预览必须有独立、当前设备的明确授权。不从翻译模式、
+      // 供应商、旧设置或导入配置推断授权；普通悬停翻译不受影响。
+      if (dictionaryWatchReady && looksLikeDictionaryQuery(text)) {
+        dictionaryLookupAbort?.abort();
+        const controller = new AbortController();
+        dictionaryLookupAbort = controller;
+        void dictionaryLookupConsentItem.getValue()
+          .then(async (consent) => {
+            if (consent !== true || controller.signal.aborted || !hoverBubble ||
+                hoverEl !== el || myRequest !== hoverRequestId || siteDisabled ||
+                !hoverTranslateEnabled || !effectiveAutoMode()) return;
+            const entry = await lookupDictionary(text, consent, controller.signal);
+            if (controller.signal.aborted || !hoverBubble || hoverEl !== el ||
+                myRequest !== hoverRequestId || !entry) return;
             hoverBubble.setDictionary(entry);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            if (dictionaryLookupAbort === controller) dictionaryLookupAbort = null;
+          });
       }
       void translateOneText(text, {
         onDelta: (partial) => {

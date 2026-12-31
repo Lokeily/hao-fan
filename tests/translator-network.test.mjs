@@ -28,7 +28,7 @@ globalThis.browser = {
   },
 };
 
-const { translateBatchDetailed, translateOneDetailed, translateOneStream, auditTranslation } =
+const { translateBatchDetailed, translateOneDetailed, translateOneStream, auditTranslation, lookupDictionary } =
   await import('../utils/translator.ts');
 const { cleanSecret } = await import('../utils/requester.ts');
 const { maskIdentifiers } = await import('../utils/mask.ts');
@@ -898,5 +898,71 @@ test('Round15：单条翻译 MyMemory 配额耗尽时切到备用免 Key 通道'
   } finally {
     await server.close();
     restoreFetch();
+  }
+});
+
+// 外部词典的授权不是普通翻译设置；严格默认拒绝，并保证不附带凭据或页面 Referer。
+test('公共词典：未明确授权、非法词条和已取消请求不发网络', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    throw new Error('unexpected dictionary request');
+  };
+  try {
+    const controller = new AbortController();
+    controller.abort();
+    for (const consent of [undefined, null, false, 'true', 1]) {
+      assert.equal(await lookupDictionary('orchard', consent), null);
+    }
+    assert.equal(await lookupDictionary('orchard', true, controller.signal), null);
+    assert.equal(await lookupDictionary('不应发送', true), null);
+    assert.equal(await lookupDictionary('this is longer than forty characters and should never be sent', true), null);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('公共词典：明确授权只发词条，省略凭据与 Referer，正常解析释义', async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    return Response.json([{word: 'orchard', meanings: [{partOfSpeech: 'noun', definitions: [{definition: 'a planted grove'}]}]}]);
+  };
+  try {
+    const result = await lookupDictionary('Orchard', true);
+    assert.equal(result.word, 'orchard');
+    assert.equal(result.senses[0].definition, 'a planted grove');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, 'https://api.dictionaryapi.dev/api/v2/entries/en/orchard');
+    assert.equal(requests[0].init.credentials, 'omit');
+    assert.equal(requests[0].init.referrerPolicy, 'no-referrer');
+    assert.equal(requests[0].init.redirect, 'error');
+    assert.equal(requests[0].init.headers, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('公共词典：响应头后撤回授权会取消停滞响应体', { timeout: 1000 }, async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  let cancelled = false;
+  let onRead;
+  const started = new Promise(resolve => { onRead = resolve; });
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    pull() { onRead(); },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 }));
+  try {
+    const request = lookupDictionary('orchard', true, controller.signal);
+    await started;
+    controller.abort();
+    assert.equal(await request, null);
+    assert.equal(cancelled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

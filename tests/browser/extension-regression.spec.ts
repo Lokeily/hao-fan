@@ -449,6 +449,82 @@ test('hover translation: hovering a paragraph shows a translation bubble', async
   await expect(page.locator('#ot-hover-bubble')).toContainText('译文');
 });
 
+test('public dictionary defaults to off, requires explicit extension opt-in and supports revocation', async ({ page }) => {
+  let dictionaryCalls = 0;
+  await page.route('https://api.dictionaryapi.dev/**', (route) => {
+    dictionaryCalls++;
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' },
+      body: JSON.stringify([{word: 'orchard', meanings: [{partOfSpeech: 'noun', definitions: [{definition: 'a planted grove'}]}]}]),
+    });
+  });
+  const hoverWord = async () => {
+    await page.goto('/tests/browser/dictionary-regression.html');
+    await expect(page.locator('#ot-toolbar')).toBeVisible();
+    await page.locator('#dictionary-term').hover();
+    await expect(page.locator('#ot-hover-bubble')).toContainText('译文');
+  };
+
+  // 旧版会自动查询；新版本未授权时保留原悬停翻译但词典零请求。
+  await hoverWord();
+  expect(dictionaryCalls).toBe(0);
+
+  // 存储中的普通翻译配置与备份字段不能替用户授权。
+  await page.evaluate(async () => {
+    const storage = (window as any).chrome.storage.local;
+    const { config } = await storage.get('config');
+    await storage.set({ config: { ...config, dictionaryLookupConsentV1: true } });
+  });
+  await hoverWord();
+  expect(dictionaryCalls).toBe(0);
+
+  await page.goto('/tests/browser/options-regression.html');
+  const consent = page.getByRole('checkbox', { name: /允许公共词典查询/ });
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(page.locator('label').filter({has: consent})).toContainText('api.dictionaryapi.dev');
+  await consent.check();
+  await expect.poll(async () => await page.evaluate(async () =>
+    (await (window as any).chrome.storage.local.get('dictionaryLookupConsentV1')).dictionaryLookupConsentV1,
+  )).toBe(true);
+  await hoverWord();
+  await expect.poll(() => dictionaryCalls).toBe(1);
+  await expect(page.locator('#ot-hover-bubble')).toContainText('a planted grove');
+
+  await page.goto('/tests/browser/options-regression.html');
+  await expect(consent).toBeChecked();
+  await consent.uncheck();
+  await expect.poll(async () => await page.evaluate(async () =>
+    (await (window as any).chrome.storage.local.get('dictionaryLookupConsentV1')).dictionaryLookupConsentV1,
+  )).toBe(false);
+  await hoverWord();
+  expect(dictionaryCalls).toBe(1);
+});
+
+test('in-page settings cannot grant the external dictionary permission', async ({ page }) => {
+  await page.goto('/tests/browser/dictionary-regression.html');
+  await page.locator('#ot-settings-btn').click();
+  await page.locator('#ot-settings-panel').getByRole('button', { name: '打开完整设置' }).click();
+  const full = page.locator('#ot-full-settings');
+  await expect(full).toContainText('公共词典预览（独立授权）');
+  await expect(full.getByRole('checkbox', {name: /允许公共词典查询/})).toHaveCount(0);
+  const consent = await page.evaluate(async () =>
+    (await (window as any).chrome.storage.local.get('dictionaryLookupConsentV1')).dictionaryLookupConsentV1,
+  );
+  expect(consent).not.toBe(true);
+});
+
+test('website privacy and comparison explain opt-in and distinguish previously installed versions', async ({ page }) => {
+  for (const path of ['/docs/privacy.html', '/docs/compare.html']) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('main')).toContainText('默认关闭');
+    await expect(page.locator('main')).toContainText('关闭悬停翻译');
+    await expect(page.locator('main')).toContainText('Ollama');
+    await expect(page.locator('main')).toContainText('Ocp-Apim-Subscription-Key');
+  }
+});
+
 test('input translation: focusing a textarea shows translate button and result', async ({
   page,
 }) => {

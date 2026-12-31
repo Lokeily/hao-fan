@@ -57,9 +57,9 @@
       <span class="node">你正在浏览的网页</span><br />
       <span class="arrow">↓ 提取待译文本</span><br />
       <span class="node hot">好翻扩展（本机）</span><br />
-      <span class="arrow">↓ 直连 · 仅经 Authorization 头</span><br />
+      <span class="arrow">↓ 直连 · 对应服务商认证方式</span><br />
       <span class="node">你选择的服务商<br><small style="color:var(--muted);font-weight:450">DeepSeek / GLM / Gemini / Ollama…</small></span>
-      <span class="note-ok">Key 只存在本机浏览器，永不上传<br />无任何中转服务器经手你的数据</span>
+      <span class="note-ok">Key 在本机保存，认证时直达所选服务商<br />翻译请求不经好翻中转；公共词典查询另计</span>
     </div>
     <div class="arch-col bad">
       <h3>传统云端翻译扩展</h3>
@@ -98,9 +98,9 @@
     <div class="ico" style="background:rgba(0,200,150,.12);color:#00a37c"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
     <div>
       <h3>① 数据主权：直连不是营销词，是架构</h3>
-      <p>「直连」意味着好翻的代码里根本没有「中转服务器」这个角色。扩展从你的浏览器直接向所选服务商发起 HTTPS 请求——你在设置里选了 DeepSeek，请求就只发往 api.deepseek.com；选了本地 Ollama，则连网络都不出。</p>
+      <p>「直连」指翻译请求不经好翻运营方中转，而是直接发送给配置中的服务商（含已启用的备用/长文引擎）。本地 Ollama 且未配置远程引擎时，普通翻译可在本机进行；公共词典是独立外部请求。最新源码默认关闭词典查询，用户主动授权后才可能发送英文短词。旧安装包若无该开关，请关闭悬停翻译。</p>
       <ul>
-        <li>API Key 经 cleanSecret 净化后仅通过 Authorization 头传输，绝不出现在 URL 中</li>
+        <li>API Key 经 cleanSecret 净化后通过对应服务商认证头传输，如 Authorization 或 Microsoft 的 Ocp-Apim-Subscription-Key</li>
         <li>待译文本用「数据边界」包裹 + 注入护栏，恶意网页无法借翻译操纵指令</li>
         <li>这一切不需要信任任何承诺——源码就在仓库里，欢迎审计</li>
       </ul>
@@ -115,7 +115,7 @@
       <ul>
         <li>用量 = 你自己的 API 账单，明码标价、随时可停</li>
         <li>五层缓存机制让重复阅读几乎零消耗</li>
-        <li>Ollama 本地模型路线：零外部成本、断网可用</li>
+        <li>本地 Ollama 可在模型已安装、不使用远程服务和词典查询时离线翻译；仍需本机算力</li>
       </ul>
     </div>
   </div>
@@ -124,7 +124,7 @@
     <div class="ico" style="background:rgba(0,200,150,.12);color:#00a37c"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
     <div>
       <h3>③ 开源可审计：信任建立在代码上</h3>
-      <p>隐私声明谁都会写，但只有开源能让你亲自验证。94 项单元测试 + 79 项浏览器回归守护每一个安全声明：</p>
+      <p>隐私声明谁都会写，但只有开源能让你亲自验证。98 项单元测试 + 82 项浏览器回归守护每一个安全声明：</p>
       <ul>
         <li>全仓零 innerHTML：译文一律 textContent + Shadow DOM，无 XSS 面</li>
         <li>Prompt Injection 双层防护有专项测试锁定行为</li>

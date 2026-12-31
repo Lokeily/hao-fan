@@ -84,3 +84,9 @@ test('isSettingsBackup：类型守卫与 parseBackup 结论一致', () => {
   assert.equal(isSettingsBackup(good), true);
   assert.equal(isSettingsBackup({}), false);
 });
+
+test('外部词典授权独立于设置备份，伪造字段不能通过导入', () => {
+  const out = sanitizeImportedConfig({ dictionaryLookupConsentV1: true, dictionaryLookupEnabled: true });
+  assert.equal(out.dictionaryLookupConsentV1, undefined);
+  assert.equal(out.dictionaryLookupEnabled, undefined);
+});

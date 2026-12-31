@@ -7,6 +7,13 @@ export const configItem = storage.defineItem<AppConfig>('local:config', {
   defaultValue: DEFAULT_CONFIG,
 });
 
+// 公共词典是独立的外部数据去向。授权只保存在本机独立键中，
+// 不放进 AppConfig / 备份，旧版本设置和导入备份都不能开启此权限。
+export const dictionaryLookupConsentItem = storage.defineItem<boolean>(
+  'local:dictionaryLookupConsentV1',
+  { defaultValue: false },
+);
+
 export const usageItem = storage.defineItem<UsageTotals>('local:usageStats', {
   defaultValue: EMPTY_USAGE_TOTALS,
 });

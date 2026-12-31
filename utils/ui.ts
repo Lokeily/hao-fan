@@ -1,4 +1,4 @@
-﻿import { configItem } from './storage.ts';
+﻿import { configItem, dictionaryLookupConsentItem } from './storage.ts';
 import { getCacheStats, clearTranslateCache } from './cache.ts';
 import { langTagOf, listVoicesForLang, onVoicesReady } from './speech.ts';
 import { sanitizeImportedConfig } from './settings-backup.ts';
@@ -259,6 +259,9 @@ export function buildConfigForm(
           <label class="ot-check"><input data-f="cacheEnabled" type="checkbox" /><span><strong>翻译缓存</strong><small>30 天内翻过的内容直接复用</small></span></label>
           <label class="ot-check"><input data-f="glossaryEnabled" type="checkbox" /><span><strong>术语库</strong><small>内置品牌与技术词对照，品牌名不乱翻</small></span></label>
           <label class="ot-check"><input data-f="hoverTranslate" type="checkbox" /><span><strong>悬停翻译</strong><small>鼠标停在段落上就出译文，不用点击</small></span></label>
+          ${siteCtx
+            ? '<div class="ot-check"><span><strong>公共词典预览（独立授权）</strong><small>默认关闭；请通过浏览器工具栏的好翻图标进入扩展设置页授权或撤回，不允许网页内面板开启外部数据权限。</small></span></div>'
+            : '<label class="ot-check"><input data-dictionary-consent type="checkbox" disabled /><span><strong>允许公共词典查询（默认关闭）</strong><small>仅在自动模式且悬停翻译开启时，将符合词条条件的英文短词/短语（最多 4 词、40 字符）发送给 Free Dictionary API（api.dictionaryapi.dev）获取释义，不附加 API Key；本地 Ollama 也会发出该独立请求。取消勾选即可撤回。</small></span></label>'}
           <label class="ot-check"><input data-f="inputTranslate" type="checkbox" /><span><strong>输入框翻译</strong><small>在输入框写外文，一键翻成目标语言</small></span></label>
           <label class="ot-check"><input data-f="autoLearnTerms" type="checkbox" /><span><strong>术语自学习</strong><small>你确认过的译文会被记住，越用越合口味</small></span></label>
         </div>
@@ -337,6 +340,7 @@ export function buildConfigForm(
   const autoLearnChk = mount.querySelector('[data-f=autoLearnTerms]') as HTMLInputElement;
   const sentenceChk = mount.querySelector('[data-f=sentenceCache]') as HTMLInputElement;
   const glossaryTermLimitSel = mount.querySelector('[data-f=glossaryTermLimit]') as HTMLSelectElement;
+  const dictionaryConsentChk = mount.querySelector('[data-dictionary-consent]') as HTMLInputElement | null;
   const hoverTranslateChk = mount.querySelector('[data-f=hoverTranslate]') as HTMLInputElement;
   const inputTranslateChk = mount.querySelector('[data-f=inputTranslate]') as HTMLInputElement;
   const translationStyleSel = mount.querySelector('[data-f=translationStyle]') as HTMLSelectElement;
@@ -374,6 +378,19 @@ export function buildConfigForm(
     keys.forEach((k) => dirtyFields.add(k));
   };
   let disposed = false;
+  let dictionaryConsentLoaded = false;
+  let dictionaryConsentValue = false;
+  let dictionaryConsentSaving = false;
+  let dictionaryConsentRevision = 0;
+  let unwatchDictionaryConsent: (() => void) | null = null;
+
+  function refreshDictionaryConsentControl() {
+    if (!dictionaryConsentChk || disposed) return;
+    dictionaryConsentChk.checked = dictionaryConsentValue;
+    dictionaryConsentChk.disabled = !dictionaryConsentLoaded || dictionaryConsentSaving ||
+      form.getAttribute('aria-busy') === 'true';
+    syncCheckState();
+  }
 
   function setFormLoading(loading: boolean) {
     form.classList.toggle('is-loading', loading);
@@ -386,6 +403,9 @@ export function buildConfigForm(
         element instanceof HTMLButtonElement
       ) {
         element.disabled = loading;
+        if (element === dictionaryConsentChk) {
+          element.disabled = loading || !dictionaryConsentLoaded || dictionaryConsentSaving;
+        }
       }
     });
   }
@@ -1112,6 +1132,55 @@ export function buildConfigForm(
     neverSiteInput?.addEventListener('change', () => siteCtx.onNever(neverSiteInput.checked));
   }
 
+  // 授权仅出现在扩展自己的 Options / Popup（siteCtx 不提供写入控件）。
+  // 独立保存，不参与普通表单脏字段与备份，读取失败保持默认关闭。
+  if (dictionaryConsentChk && !siteCtx) {
+    const checkbox = dictionaryConsentChk;
+    try {
+      const unwatch = dictionaryLookupConsentItem.watch((value) => {
+        dictionaryConsentRevision++;
+        dictionaryConsentValue = value === true;
+        dictionaryConsentLoaded = true;
+        refreshDictionaryConsentControl();
+      });
+      if (typeof unwatch === 'function') unwatchDictionaryConsent = unwatch;
+    } catch {
+      /* 监听不可用时仍支持独立读取 */
+    }
+    const initialRevision = dictionaryConsentRevision;
+    void dictionaryLookupConsentItem.getValue().then((value) => {
+      if (disposed || dictionaryConsentRevision !== initialRevision) return;
+      dictionaryConsentValue = value === true;
+      dictionaryConsentLoaded = true;
+      refreshDictionaryConsentControl();
+    }).catch(() => refreshDictionaryConsentControl());
+    checkbox.addEventListener('change', async (event) => {
+      if (!event.isTrusted || disposed || !dictionaryConsentLoaded || dictionaryConsentSaving) {
+        refreshDictionaryConsentControl();
+        return;
+      }
+      const requested = checkbox.checked;
+      dictionaryConsentRevision++;
+      dictionaryConsentSaving = true;
+      checkbox.disabled = true;
+      try {
+        await dictionaryLookupConsentItem.setValue(requested);
+        dictionaryConsentValue = requested;
+        setStatus(requested ? '已明确允许公共词典查询' : '已撤回公共词典查询授权', false, 3000);
+      } catch {
+        setStatus('词典授权保存失败，未确认修改', true);
+        try {
+          dictionaryConsentValue = (await dictionaryLookupConsentItem.getValue()) === true;
+        } catch {
+          dictionaryConsentLoaded = false;
+        }
+      } finally {
+        dictionaryConsentSaving = false;
+        refreshDictionaryConsentControl();
+      }
+    });
+  }
+
   fill();
   setFormLoading(true);
   void configItem
@@ -1188,6 +1257,8 @@ export function buildConfigForm(
         /* 重复退订或监听不可用时静默 */
       }
       unwatchConfig = null;
+      try { unwatchDictionaryConsent?.(); } catch { /* 已退订 */ }
+      unwatchDictionaryConsent = null;
     },
   };
 }
