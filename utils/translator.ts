@@ -8,6 +8,7 @@ import {
   cleanSecret,
   streamChat,
   readBodyWithTimeout,
+  readResponseText,
   type StreamMeta,
 } from './requester.ts';
 import { batchInstruction, createBatchItems, parseBatchTranslations } from './batch-protocol.ts';
@@ -1212,15 +1213,24 @@ export function looksLikeDictionaryQuery(text: string): boolean {
 }
 
 /** 查询英文单词词典释义。网络失败 / 无词条时返回 null（调用方回退普通翻译）。 */
-export async function lookupDictionary(word: string, signal?: AbortSignal): Promise<DictionaryEntry | null> {
+export async function lookupDictionary(
+  word: string,
+  consent: boolean,
+  signal?: AbortSignal,
+): Promise<DictionaryEntry | null> {
+  // 任何调用者都必须明确传入已获授权，避免未来新功能绕过用户选择。
+  if (consent !== true || !looksLikeDictionaryQuery(word) || signal?.aborted) return null;
   try {
     const res = await fetchWithTimeout(
       DICTIONARY_API + encodeURIComponent(word.trim().toLowerCase()),
-      { signal },
+      { signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' },
       12_000,
     );
-    if (!res.ok) return null;
-    const data = (await readBodyWithTimeout(res.json(), 12_000)) as Array<{
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => {});
+      return null;
+    }
+    const data = JSON.parse(await readResponseText(res, 12_000, signal, 1024 * 1024)) as Array<{
       word?: string;
       phonetic?: string;
       phonetics?: Array<{ text?: string }>;

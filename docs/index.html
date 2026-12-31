@@ -95,7 +95,7 @@
 <div class="stats">
   <div class="container stats-grid">
     <div class="stat"><b data-count="16">0</b><span>项翻译服务（10 AI + Ollama + 4 机翻 + 自定义）</span></div>
-    <div class="stat"><b data-count="173">0</b><span>项自动化测试（94 单测 + 79 浏览器回归）</span></div>
+    <div class="stat"><b data-count="180">0</b><span>项自动化测试（98 单测 + 82 浏览器回归）</span></div>
     <div class="stat"><b data-count="0">0</b><span>遥测 · 广告追踪 · 额度限制</span></div>
     <div class="stat"><b data-count="100" data-suffix="%">0</b><span>开源 MIT · 每一行行为可审计</span></div>
   </div>
@@ -143,7 +143,7 @@
       <div class="card amber" data-span="7">
         <div class="ico"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><path d="M11 8v6M8 11h6"/></svg></div>
         <h3>划词 · 悬停 · 词典预览卡</h3>
-        <p>选中即译；悬停出玻璃质感气泡，可固定、可拖拽，位置自动记忆。悬停英文单词另附词典卡——词性、音标、例句一目了然，免 Key。</p>
+        <p>选中即译；悬停出玻璃质感气泡，可固定、可拖拽，位置自动记忆。英文词典卡包含词性、音标与例句，最新源码默认关闭第三方查询，需主动授权。旧安装包没有此开关时可关闭悬停翻译避免外部词典请求。</p>
         <div class="dict-card" aria-hidden="true">
           <span class="d-word">resilient</span><span class="d-phon">/rɪˈzɪliənt/</span>
           <div class="d-def"><span class="d-pos">adj.</span>有韧性的；能快速恢复的 — <i>a resilient economy</i></div>
@@ -283,7 +283,7 @@
         </div>
       </div>
     </div>
-    <p class="chip-note reveal">虚线框为免 Key 通道，安装即可使用、零配置体验；正式使用建议配置自己的 API Key，或使用 Ollama 本地模型实现完全免费且数据不出本机。图片翻译会在发图时自动切换到该厂商的视觉模型。</p>
+    <p class="chip-note reveal">虚线框为免 Key 通道，安装即可使用、零配置体验；正式使用建议配置自己的 API Key，或使用已安装的 Ollama 本地模型进行本机翻译，不配置远程备用/长文服务且关闭公共词典查询时可避免这些外部翻译请求。图片翻译会在发图时自动切换到该厂商的视觉模型。</p>
   </div>
 </section>
 
@@ -328,7 +328,7 @@
       </details>
       <details class="q">
         <summary>我的浏览内容和 API Key 安全吗？</summary>
-        <div class="a">Key 只存本机浏览器，直连所选服务商，<b>不经过任何第三方服务器</b>；扩展自身零遥测。详见<a href="privacy.html" style="color:var(--accent)">隐私政策</a>。</div>
+        <div class="a">Key 只存本机浏览器，直连所选服务商，<b>不经过好翻运营方的中转服务器</b>；配置中的翻译服务与公共词典为独立的外部数据去向，详见隐私政策；扩展自身零遥测。详见<a href="privacy.html" style="color:var(--accent)">隐私政策</a>。</div>
       </details>
       <details class="q">
         <summary>与「沉浸式翻译」这类产品有什么区别？</summary>
